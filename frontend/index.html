@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agri-Aid – Chat</title>
+
+    <!-- TailwindCSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        emerald: {
+                            100: "#dcfce7",
+                            300: "#86efac",
+                            500: "#10b981",
+                            600: "#059669"
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        .bubble-user {
+            background: #059669;
+            color: white;
+        }
+        .bubble-bot {
+            background: white;
+            border: 1px solid #86efac;
+        }
+
+        .pulse-dot {
+            animation: pulse 1.4s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 0.4; }
+            50% { opacity: 1; }
+        }
+    </style>
+</head>
+
+<body class="bg-emerald-50 flex flex-col h-screen">
+
+    <!-- HEADER -->
+    <header class="bg-white border-b border-emerald-200 p-4 flex justify-between items-center">
+        <h1 class="font-bold text-xl text-emerald-600">Agri-Aid Chat</h1>
+
+        <select id="locationSelect"
+                class="border border-emerald-300 rounded px-3 py-1 text-sm">
+            <option value="">Location…</option>
+            <option>Pangasinan</option>
+            <option>Nueva Ecija</option>
+            <option>Isabela</option>
+            <option>Iloilo</option>
+            <option>Laguna</option>
+        </select>
+    </header>
+
+    <!-- CHAT AREA -->
+    <main id="messagesContainer" class="flex-1 overflow-y-auto p-4 space-y-4">
+        <div class="text-gray-600 text-sm">Ask me anything related to agriculture.</div>
+    </main>
+
+    <!-- INPUT BAR -->
+    <div class="p-4 bg-white border-t border-emerald-200">
+        <div class="flex gap-2">
+            <textarea id="messageInput"
+                      rows="1"
+                      placeholder="Type a message..."
+                      class="flex-1 border border-emerald-300 rounded px-3 py-2 resize-none focus:outline-none focus:border-emerald-500"></textarea>
+
+            <button id="sendButton"
+                    class="px-4 bg-emerald-600 text-white rounded hover:bg-emerald-700">
+                Send
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const API = "http://127.0.0.1:8000/api/v1/chat";
+        const container = document.getElementById("messagesContainer");
+        const input = document.getElementById("messageInput");
+        const sendButton = document.getElementById("sendButton");
+
+        let conversationId = null;
+
+        input.addEventListener("keypress", e => {
+            if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                sendMessage();
+            }
+        });
+
+        sendButton.addEventListener("click", sendMessage);
+
+        function addMessage(text, sender, sources = []) {
+            const wrapper = document.createElement("div");
+            wrapper.className = `flex ${sender === "user" ? "justify-end" : "justify-start"}`;
+
+            let sourcesHTML = "";
+            if (sources.length > 0 && sender === "bot") {
+                sourcesHTML = `
+                    <div class="mt-2 border-t pt-2 text-xs flex flex-wrap gap-2">
+                        <span class="font-bold text-emerald-700">Sources:</span>
+                        ${sources.map(s =>
+                            `<a href="${s.url}" target="_blank" class="text-emerald-600 underline">${s.title}</a>`
+                        ).join("")}
+                    </div>`;
+            }
+
+            wrapper.innerHTML = `
+                <div class="max-w-xs sm:max-w-md px-3 py-2 rounded-lg ${sender === "user" ? "bubble-user" : "bubble-bot"}">
+                    <p class="text-sm whitespace-pre-wrap">${escape(text)}</p>
+                    ${sourcesHTML}
+                </div>`;
+
+            container.appendChild(wrapper);
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function showLoading() {
+            const load = document.createElement("div");
+            load.id = "loadingBubble";
+            load.className = "flex items-center gap-1";
+
+            load.innerHTML = `
+                <div class="px-3 py-2 bubble-bot rounded-lg flex gap-1">
+                    <span class="w-2 h-2 bg-emerald-600 rounded-full pulse-dot"></span>
+                    <span class="w-2 h-2 bg-emerald-600 rounded-full pulse-dot" style="animation-delay: .2s"></span>
+                    <span class="w-2 h-2 bg-emerald-600 rounded-full pulse-dot" style="animation-delay: .4s"></span>
+                </div>`;
+
+            container.appendChild(load);
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function hideLoading() {
+            const load = document.getElementById("loadingBubble");
+            if (load) load.remove();
+        }
+
+        async function sendMessage() {
+            const text = input.value.trim();
+            if (!text) return;
+
+            addMessage(text, "user");
+            input.value = "";
+            input.style.height = "auto";
+
+            showLoading();
+
+            try {
+                const res = await fetch(API, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        message: text,
+                        location: document.getElementById("locationSelect").value,
+                        conversation_id: conversationId,
+                        language: "en"
+                    })
+                });
+
+                hideLoading();
+
+                const data = await res.json();
+                conversationId = data.conversation_id;
+
+                addMessage(data.response, "bot", data.sources || []);
+
+            } catch (err) {
+                hideLoading();
+                addMessage("Error contacting server.", "bot");
+            }
+        }
+
+        function escape(text) {
+            const div = document.createElement("div");
+            div.textContent = text;
+            return div.innerHTML;
+        }
+    </script>
+
+</body>
+</html>
